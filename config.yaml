@@ -1,0 +1,29 @@
+app:
+  name: ATLAS
+  data_dir: ./data
+
+avatar:
+  size_px: 210
+  always_on_top: true
+  click_through_idle: false
+  accent: "#48DDF4"
+  body: "#E8F7FA"
+
+voice:
+  stt_model: small
+  language: auto
+  sample_rate: 16000
+  tts_voices:
+    en: en-GB-RyanNeural
+    sw: sw-TZ-DaudiNeural
+
+safety:
+  auto_execute_confidence: 85
+  apps:
+    notepad: ["notepad.exe"]
+    calculator: ["calc.exe"]
+    browser: ["msedge.exe"]
+
+privacy:
+  outbound_requests_enabled: true
+  log_outbound: true
