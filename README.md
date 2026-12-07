@@ -92,9 +92,13 @@ python -m atlas --headless "research https://example.com"
 python -m atlas --headless "weather Nairobi"
 ```
 
-### API keys
+### API keys and privacy
 
-Copy `.env.example` to `.env` and fill in provider keys only after rotating any key that has been exposed. ATLAS v0.1.0 does **not** call NVIDIA, Pixabay, or Gemini yet, so no key is needed to run this version. The next increment will add provider adapters behind `BrainPort`; keys will remain in `.env` and will never be committed.
+Copy `.env.example` to `.env` and add provider keys only when you want to use
+those integrations. `.env` is ignored by Git. Rotate any key that has been
+exposed; never paste secrets into source files, issue comments, or logs. ATLAS
+keeps provider adapters optional, and no provider key is needed for the local
+parser, notes, or headless demo.
 
 The research command only fetches an explicitly supplied public HTTP(S) URL; it
 does not crawl sites, submit forms, log in, or execute page code. In the desktop
