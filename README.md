@@ -1,32 +1,21 @@
 # ATLAS
 
-ATLAS is a local-first Windows desktop AI companion built incrementally around a small, testable core.
+Local-first Windows desktop AI companion with animated avatar, voice, tray mode, and approval-gated agents.
 
-## Phase 3: Agent Factory and Agent Manager
-
-- Create local YAML agent specs with bounded intervals, run counts, and recursion limits.
-- Preview supported ATLAS tool tasks with a dry run; unsupported/free-form commands are rejected.
-- Scheduler only creates pending approval requests. It never executes a task automatically.
-- Review, approve, reject, pause, resume, or delete agents and pending work in the desktop Agent Manager.
-- Global kill switch blocks all tool execution and approval while active.
-- Agent YAML and pending approval state stay in the local `data/agents/` directory.
-
-## Run on Windows
+## Run (Windows)
 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -e ".[test,desktop,llm]"
+pip install -e ".[test,desktop,llm,voice]"
+Copy-Item .env.example .env
 python main.py
 ```
 
-Run the test suite with `pytest`.
+Voice recognition is local. Click **Start voice** and say **“Hello Atlas”**, **“Hi Atlas”**, **“Hey Atlas”**, **“Hello Friend”**, or **“Hi Friend”**, followed by a command. TTS uses the local system voice. The first voice start downloads the configured Whisper model. Voice is optional; install `.[voice]` if it is unavailable.
 
-Create `.env` for optional providers (`NVIDIA_API_KEY`, `GEMINI_API_KEY`, `PIXABAY_API_KEY`). Never commit API keys; rotate any key exposed in chat or source control.
+Close the window to minimize ATLAS to the system tray; choose **Quit ATLAS** from the tray menu to stop background services. Agent schedules and pending approvals persist under `data/agents/`. Schedules queue tasks for explicit approval; they never execute unattended. The global kill switch blocks all tool execution and approvals.
 
-Without PySide6, the headless demo remains available:
+API keys belong only in the ignored local `.env`; rotate credentials exposed in chat or source control. No microphone audio is sent to cloud services.
 
-```powershell
-python main.py --headless "take note buy milk"
-python main.py --headless "weather Nairobi"
-```
+Run tests with `pytest`.
