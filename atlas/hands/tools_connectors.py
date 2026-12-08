@@ -4,16 +4,19 @@ from atlas.core.models import Risk, ToolCall, ToolResult
 
 
 class ConnectorTools:
-    """Dispatch connector actions only after typed safety-gate approval."""
+    """Connector dispatch requires both safety routing and explicit ASK confirmation."""
     def __init__(self, safety_gate, connectors: dict):
         self.safety_gate, self.connectors = safety_gate, connectors
 
-    def execute(self, connector_name: str, operation: str, args: dict, *, risk: Risk, confidence: int, reason: str) -> ToolResult:
+    def execute(self, connector_name: str, operation: str, args: dict, *, risk: Risk, confidence: int, reason: str, approved: bool = False) -> ToolResult:
         call = ToolCall(f"{connector_name}.{operation}", dict(args), risk, confidence, reason)
         decision = self.safety_gate.evaluate(call)
-        resolved = self.safety_gate.approve(decision)
-        if not resolved.approved:
-            return ToolResult(False, f"Blocked by safety policy: {call.tool}")
+        if decision.route is Risk.HIGH:
+            return ToolResult(False, f"Blocked by human-only policy: {call.tool}")
+        if decision.route.value == "HUMAN_ONLY":
+            return ToolResult(False, f"Blocked by human-only policy: {call.tool}")
+        if decision.route.value == "ASK" and not approved:
+            return ToolResult(False, f"Explicit user approval required: {call.tool}")
         connector = self.connectors.get(connector_name)
         if connector is None:
             return ToolResult(False, f"Connector is not configured: {connector_name}")

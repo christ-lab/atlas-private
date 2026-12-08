@@ -34,25 +34,10 @@ class MemoryStore:
     def _initialize(self) -> None:
         with self._lock, self._connect() as db:
             db.executescript("""
-                CREATE TABLE IF NOT EXISTS settings (
-                    key TEXT PRIMARY KEY,
-                    value TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS memories (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    content TEXT NOT NULL,
-                    created_at TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS profile (
-                    key TEXT PRIMARY KEY,
-                    value TEXT NOT NOT NULL,
-                    updated_at TEXT NOT NULL
-                );
-                CREATE TABLE IF NOT EXISTS preferences (
-                    key TEXT PRIMARY KEY,
-                    value TEXT NOT NULL,
-                    updated_at TEXT NOT NULL
-                );
+                CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS memories (id INTEGER PRIMARY KEY AUTOINCREMENT, content TEXT NOT NULL, created_at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS profile (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS conversation (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     role TEXT NOT NULL CHECK(role IN ('user', 'assistant')),
@@ -60,11 +45,8 @@ class MemoryStore:
                     created_at TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS reminders (
-                    id TEXT PRIMARY KEY,
-                    content TEXT NOT NULL,
-                    due_at TEXT NOT NULL,
-                    delivered INTEGER NOT NULL DEFAULT 0,
-                    created_at TEXT NOT NULL
+                    id TEXT PRIMARY KEY, content TEXT NOT NULL, due_at TEXT NOT NULL,
+                    delivered INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
                 );
             """)
             db.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('memory_enabled','1')")
@@ -105,23 +87,19 @@ class MemoryStore:
     def remember(self, content: str) -> int:
         if not self.enabled:
             raise RuntimeError("Personal memory is off. Turn it on with ‘privacy memory on’ first.")
-        content = self._clean(content)
-        stamp = datetime.now(timezone.utc).isoformat()
         with self._lock, self._connect() as db:
-            cursor = db.execute("INSERT INTO memories(content,created_at) VALUES(?,?)", (content, stamp))
+            cursor = db.execute("INSERT INTO memories(content,created_at) VALUES(?,?)", (self._clean(content), datetime.now(timezone.utc).isoformat()))
             return int(cursor.lastrowid)
 
     def memories(self) -> list[dict[str, Any]]:
         if not self.enabled:
             return []
         with self._lock, self._connect() as db:
-            rows = db.execute("SELECT id,content,created_at FROM memories ORDER BY id DESC LIMIT 100").fetchall()
-        return [dict(row) for row in rows]
+            return [dict(row) for row in db.execute("SELECT id,content,created_at FROM memories ORDER BY id DESC LIMIT 100")]
 
     def forget(self, memory_id: int) -> bool:
         with self._lock, self._connect() as db:
-            cursor = db.execute("DELETE FROM memories WHERE id=?", (memory_id,))
-        return cursor.rowcount > 0
+            return db.execute("DELETE FROM memories WHERE id=?", (memory_id,)).rowcount > 0
 
     def set_profile(self, key: str, value: str) -> None:
         self._set_kv("profile", key, value)
@@ -132,13 +110,11 @@ class MemoryStore:
     def _set_kv(self, table: str, key: str, value: str) -> None:
         if not self.enabled:
             raise RuntimeError("Personal memory is off. Turn it on with ‘privacy memory on’ first.")
-        key = self._clean(key, 80).lower()
-        value = self._clean(value, 500)
         if table not in {"profile", "preferences"}:
             raise ValueError("Unsupported profile table.")
         stamp = datetime.now(timezone.utc).isoformat()
         with self._lock, self._connect() as db:
-            db.execute(f"INSERT INTO {table}(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at", (key, value, stamp))
+            db.execute(f"INSERT INTO {table}(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at", (self._clean(key, 80).lower(), self._clean(value, 500), stamp))
 
     def profile(self) -> dict[str, str]:
         if not self.enabled:
@@ -148,22 +124,20 @@ class MemoryStore:
             for table in ("profile", "preferences"):
                 rows = db.execute(f"SELECT key,value FROM {table} ORDER BY key").fetchall()
                 result.update({f"{table}.{row['key']}": row["value"] for row in rows})
-        return result
+            return result
 
     def context(self) -> str:
         if not self.enabled:
             return ""
         sections: list[str] = []
-        facts = self.memories()
-        profile = self.profile()
+        facts, profile = self.memories(), self.profile()
         if facts:
             sections.append("User-approved memories: " + "; ".join(item["content"] for item in facts[:15]))
         if profile:
             sections.append("User profile/preferences: " + "; ".join(f"{key}={value}" for key, value in profile.items()))
         if self.context_enabled:
             with self._lock, self._connect() as db:
-                rows = db.execute("SELECT role,content FROM conversation ORDER BY id DESC LIMIT 12").fetchall()
-            rows = list(reversed(rows))
+                rows = list(reversed(db.execute("SELECT role,content FROM conversation ORDER BY id DESC LIMIT 12").fetchall()))
             if rows:
                 sections.append("Recent conversation (locally retained with user consent): " + " | ".join(f"{row['role']}: {row['content']}" for row in rows))
         return "\n".join(sections)
@@ -171,11 +145,9 @@ class MemoryStore:
     def record_turn(self, user_text: str, assistant_text: str) -> None:
         if not self.enabled or not self.context_enabled:
             return
-        user_text = self._clean(user_text, _MAX_TEXT)
-        assistant_text = self._clean(assistant_text, _MAX_TEXT)
         stamp = datetime.now(timezone.utc).isoformat()
         with self._lock, self._connect() as db:
-            db.executemany("INSERT INTO conversation(role,content,created_at) VALUES(?,?,?)", [("user", user_text, stamp), ("assistant", assistant_text, stamp)])
+            db.executemany("INSERT INTO conversation(role,content,created_at) VALUES(?,?,?)", [("user", self._clean(user_text), stamp), ("assistant", self._clean(assistant_text), stamp)])
             db.execute("DELETE FROM conversation WHERE id NOT IN (SELECT id FROM conversation ORDER BY id DESC LIMIT ?)", (_MAX_CONTEXT_MESSAGES,))
 
     def add_reminder(self, content: str, due_at: datetime) -> str:
@@ -183,56 +155,50 @@ class MemoryStore:
         if due_at.tzinfo is None:
             due_at = due_at.replace(tzinfo=timezone.utc)
         now = datetime.now(timezone.utc)
+        due_at = due_at.astimezone(timezone.utc)
         if due_at <= now or due_at > now + timedelta(days=365):
             raise ValueError("Reminder time must be in the future and within one year.")
         reminder_id = uuid.uuid4().hex[:12]
         with self._lock, self._connect() as db:
-            db.execute("INSERT INTO reminders(id,content,due_at,created_at) VALUES(?,?,?,?)", (reminder_id, content, due_at.astimezone(timezone.utc).isoformat(), now.isoformat()))
+            db.execute("INSERT INTO reminders(id,content,due_at,created_at) VALUES(?,?,?,?)", (reminder_id, content, due_at.isoformat(), now.isoformat()))
         return reminder_id
 
     def list_reminders(self, *, include_delivered: bool = False) -> list[dict[str, Any]]:
         query = "SELECT id,content,due_at,delivered FROM reminders" + ("" if include_delivered else " WHERE delivered=0") + " ORDER BY due_at"
         with self._lock, self._connect() as db:
-            return [dict(row) for row in db.execute(query).fetchall()]
+            return [dict(row) for row in db.execute(query)]
 
     def due_reminders(self, now: datetime | None = None) -> list[dict[str, Any]]:
-        now = now or datetime.now(timezone.utc)
+        now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
         with self._lock, self._connect() as db:
-            rows = db.execute("SELECT id,content,due_at FROM reminders WHERE delivered=0 AND due_at<=? ORDER BY due_at", (now.astimezone(timezone.utc).isoformat(),)).fetchall()
+            rows = db.execute("SELECT id,content,due_at FROM reminders WHERE delivered=0 AND due_at<=? ORDER BY due_at", (now.isoformat(),)).fetchall()
             db.executemany("UPDATE reminders SET delivered=1 WHERE id=?", [(row["id"],) for row in rows])
-        reminders = [dict(row) for row in rows]
-        for reminder in reminders:
+        result = [dict(row) for row in rows]
+        for reminder in result:
             if self.bus:
                 self.bus.emit("memory.reminder_due", reminder=reminder)
-        return reminders
+        return result
 
     def delete_reminder(self, reminder_id: str) -> bool:
         with self._lock, self._connect() as db:
-            cursor = db.execute("DELETE FROM reminders WHERE id=?", (reminder_id,))
-        return cursor.rowcount > 0
+            return db.execute("DELETE FROM reminders WHERE id=?", (reminder_id,)).rowcount > 0
 
     def clear_all(self) -> None:
         with self._lock, self._connect() as db:
-            db.execute("DELETE FROM memories")
-            db.execute("DELETE FROM profile")
-            db.execute("DELETE FROM preferences")
-            db.execute("DELETE FROM conversation")
-            db.execute("DELETE FROM reminders")
+            for table in ("memories", "profile", "preferences", "conversation", "reminders"):
+                db.execute(f"DELETE FROM {table}")
 
     def handle_command(self, text: str) -> str | None:
-        raw = text.strip()
-        lower = raw.lower()
+        raw, lower = text.strip(), text.strip().lower()
         if lower == "privacy status":
             return f"Personal memory: {'on' if self.enabled else 'off'}. Chat history: {'on' if self.context_enabled else 'off'}. All data is stored locally in {self.path.name}."
         match = re.fullmatch(r"privacy\s+(memory|context)\s+(on|off)", lower)
         if match:
-            if match.group(1) == "memory":
-                return self.set_privacy(memory=match.group(2) == "on")
-            return self.set_privacy(context=match.group(2) == "on")
+            return self.set_privacy(**({"memory": match.group(2) == "on"} if match.group(1) == "memory" else {"context": match.group(2) == "on"}))
         if lower == "what do you remember":
-            items = self.memories()
             if not self.enabled:
                 return "Personal memory is off; stored items are not used."
+            items = self.memories()
             return "I remember: " + "; ".join(f"[{item['id']}] {item['content']}" for item in items) if items else "I don’t have any saved memories yet. Say ‘remember …’ to save something explicitly."
         if lower == "show my profile":
             values = self.profile()
@@ -262,12 +228,10 @@ class MemoryStore:
             return f"Saved your preference for {match.group(1).strip()}."
         match = re.fullmatch(r"remind me in\s+(\d{1,5})\s+(minutes?|hours?|days?)\s+to\s+(.+)", raw, flags=re.IGNORECASE)
         if match:
-            amount = int(match.group(1))
-            unit = match.group(2).lower().rstrip("s")
+            amount, unit = int(match.group(1)), match.group(2).lower().rstrip("s")
             if amount < 1:
                 raise ValueError("Reminder duration must be at least one minute.")
-            delta = {"minute": timedelta(minutes=amount), "hour": timedelta(hours=amount), "day": timedelta(days=amount)}[unit]
-            due = datetime.now(timezone.utc) + delta
+            due = datetime.now(timezone.utc) + {"minute": timedelta(minutes=amount), "hour": timedelta(hours=amount), "day": timedelta(days=amount)}[unit]
             reminder_id = self.add_reminder(match.group(3), due)
             return f"Reminder set for {due.astimezone().strftime('%Y-%m-%d %H:%M %Z')}: {match.group(3)} (#{reminder_id})."
         if lower == "check reminders":

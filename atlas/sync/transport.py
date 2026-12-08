@@ -4,11 +4,11 @@ import json
 import time
 import urllib.error
 import urllib.request
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
 
 
 class HttpSyncTransport:
-    """Minimal HTTPS relay transport; only opaque encrypted envelope bytes are transmitted."""
+    """HTTPS relay transport; only opaque encrypted envelopes are sent."""
     def __init__(self, endpoint: str, *, timeout_s: float = 10, retries: int = 2, logger=None, allowed_hosts=()):
         parsed = urlsplit(endpoint)
         if parsed.scheme != "https" or not parsed.hostname or parsed.hostname not in set(allowed_hosts):
@@ -24,7 +24,6 @@ class HttpSyncTransport:
     def pull(self, cursor: str | None = None) -> tuple[list[bytes], str | None]:
         url = self.endpoint + "/v1/envelopes"
         if cursor:
-            from urllib.parse import urlencode
             url += "?" + urlencode({"cursor": cursor})
         body = self._request("GET", url, None)
         try:
@@ -44,13 +43,13 @@ class HttpSyncTransport:
                     result = response.read(8 * 1024 * 1024 + 1)
                     if len(result) > 8 * 1024 * 1024:
                         raise RuntimeError("Sync response exceeds 8 MiB limit.")
-                    if self.logger:
-                        self.logger.log(url, status=status, purpose="sync-" + method.lower())
                     return result
             except urllib.error.HTTPError as exc:
                 status = exc.code
                 last = f"relay HTTP {status}"
                 if status < 500 and status != 429:
+                    if self.logger:
+                        self.logger.log(url, status=status, purpose="sync-" + method.lower())
                     break
             except (urllib.error.URLError, TimeoutError, OSError) as exc:
                 last = type(exc).__name__

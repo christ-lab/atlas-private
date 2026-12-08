@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "atlas-companion"
-version = "1.0.0"
+version = "1.0.1"
 description = "A local-first, safety-gated desktop AI companion"
 requires-python = ">=3.11"
 dependencies = ["PyYAML>=6.0", "cryptography>=42.0"]
