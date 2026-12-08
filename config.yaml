@@ -1,0 +1,27 @@
+privacy:
+  outbound_requests_enabled: false
+  allowed_hosts:
+    - api.github.com
+    - github.com
+sync:
+  enabled: false
+  relay_endpoint: ""
+  allowed_hosts:
+    - sync.atlas.example.invalid
+  conflict_policy: manual_review
+updates:
+  enabled: false
+  release_endpoint: ""
+startup:
+  autostart: false
+voice:
+  language: en
+  vad_enabled: true
+  wake_words:
+    - hello atlas
+    - hi atlas
+    - hi friend
+accessibility:
+  high_contrast: false
+  reduced_motion: false
+  captions: false

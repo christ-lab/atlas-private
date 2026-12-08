@@ -1,34 +1,29 @@
-# ATLAS
+# ATLAS Phase 7–10
 
-ATLAS is a local-first Windows desktop AI companion.
+Phases 7–10 are implemented in this repository: opt-in AES-GCM sync and pair/revoke foundation, permissioned connectors and declarative workflows, English/Swahili voice configuration and accessibility preferences, and security/release validation tooling.
 
-## Phase 5 — Memory, personalization, and learning
-
-ATLAS supports explicit local memories, profile facts, preferences, opt-in conversation context, and reminders.
-
-- `remember I prefer short answers`
-- `what do you remember`
-- `forget <id>`
-- `my name is Alex`
-- `set preference language to English`
-- `show my profile`
-- `privacy status`
-- `privacy memory off|on`
-- `privacy context off|on`
-- `remind me in 30 minutes to stretch`
-- `list reminders`
-- `check reminders`
-- `forget reminder <id>`
-- `clear all memory`, then `confirm clear all memory`
-
-Conversation context is disabled by default. Personal memory is stored only through explicit commands and remains in `data/atlas_memory.sqlite3`. Turning memory off blocks reading and writing personal facts but does not erase stored data; use `confirm clear all memory` to erase it.
-
-## Run
+## Install
 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -e ".[test,desktop,llm,voice]"
-python main.py
-pytest
+python -m pip install -U pip
+python -m pip install -e ".[test,desktop,llm,voice,reliability,build]"
+Copy-Item .env.example .env
 ```
+
+## Test and validate
+
+```powershell
+pytest -q
+python -m atlas.core.security_audit
+powershell -ExecutionPolicy Bypass -File .\scripts\build_release.ps1 -Clean
+```
+
+## CLI update/rollback
+
+```powershell
+python .\scripts\apply_update.ps1 --rollback
+```
+
+API keys must remain in Windows Credential Manager or the external `.env`; never commit them. Sync and all network update behavior remain opt-in and allowlisted.

@@ -1,0 +1,21 @@
+providers:
+  nvidia:
+    model: meta/llama-3.1-8b-instruct
+    timeout_s: 30
+    max_retries: 2
+  ollama:
+    host: http://localhost:11434
+    model: llama3.1
+    timeout_s: 30
+    max_retries: 1
+  gemini:
+    model: gemini-2.5-flash
+    timeout_s: 30
+    max_retries: 2
+voice:
+  en:
+    model: tiny.en
+    voice: en-GB-RyanNeural
+  sw:
+    model: small
+    voice: sw-TZ-DaudiNeural
